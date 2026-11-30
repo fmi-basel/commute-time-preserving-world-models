@@ -37,7 +37,7 @@ Download datasets from:
   [here](https://huggingface.co/datasets/galilai-group/ogb_scene_single/tree/main)
   in lance format.
 
-The first two come as archives; decompress with:
+Decompress with:
 
 ```bash
 tar --zstd -xvf archive.tar.zst
@@ -50,25 +50,19 @@ hf download galilai-group/ogb_scene_single --repo-type dataset \
     --local-dir $STABLEWM_HOME/datasets/ogbench
 ```
 
-Dataset names are specified without the `.h5` extension. For example, `config/train/data/pusht.yaml` references `pusht_expert_train`, which resolves to `$STABLEWM_HOME/pusht_expert_train.h5`.
+Dataset names are specified without the `.h5` extension. For example, `config/train/data/pusht.yaml` references `pusht_expert_train`, which resolves to `$STABLEWM_HOME/datasets/pusht_expert_train.h5`.
 
 
 ## Training
 
 `jepa.py` holds the model and `module.py` the objectives. Runs are configured
-with [Hydra](https://hydra.cc/) under `config/train/`:
-
-```bash
-python train.py data=pusht
-```
-
-Checkpoints and the resolved config are written to
+with [Hydra](https://hydra.cc/) under `config/train/`. Checkpoints and the resolved config are written to
 `$STABLEWM_HOME/checkpoints/<output_model_name>/`, one file per epoch.
 
 To run: 
 
 ```bash
-python train.py data=pusht
+python train.py data=pusht output_model_name=ctwm-pusht
 ```
 
 ## Pretrained checkpoints

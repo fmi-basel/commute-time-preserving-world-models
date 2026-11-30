@@ -11,7 +11,7 @@ import torch
 from lightning.pytorch.loggers import WandbLogger
 from omegaconf import OmegaConf, open_dict
 
-from module import SIGReg, VICReg, VICRegLogDet
+from module import SIGReg, VICReg, LogDet
 from utils import get_column_normalizer, get_img_preprocessor, SaveCkptCallback
 
 
@@ -56,12 +56,12 @@ def lejepa_forward(self, batch, stage, cfg):
         output["var_loss"] = parts["std"]    
         output["cov_loss"] = parts["cov"]
         pred_w = cfg.loss.vicreg.sim_w        
-    elif loss_type == "vicreg_logdet":
-        loss, parts = self.vicreg_logdet(pred_emb, tgt_emb, ctx_emb, return_parts=True)
+    elif loss_type == "logdet":
+        loss, parts = self.logdet(pred_emb, tgt_emb, ctx_emb, return_parts=True)
         output["loss"] = loss
         output["pred_loss"] = parts["sim"]   
         output["ent_loss"] = parts["ent"]    
-        pred_w = cfg.loss.vicreg_logdet.sim_w
+        pred_w = cfg.loss.logdet.sim_w
     elif loss_type == "sigreg":
         # LeWM loss
         output["pred_loss"] = (pred_emb - tgt_emb).pow(2).mean()
@@ -70,7 +70,7 @@ def lejepa_forward(self, batch, stage, cfg):
         pred_w = 1.0
     else:
         raise ValueError(f"Unknown cfg.loss.type: '{loss_type}' "
-                         f"(expected 'sigreg', 'vicreg' or 'vicreg_logdet')")
+                         f"(expected 'sigreg', 'vicreg' or 'logdet')")
     
     beta = float(cfg.loss.get("beta", 0.0))
     delta = getattr(self.model, "_last_delta", None)
@@ -164,7 +164,7 @@ def run(cfg):
         model = world_model,
         sigreg = SIGReg(**cfg.loss.sigreg.kwargs),
         vicreg = VICReg(**cfg.loss.get("vicreg", {})),
-        vicreg_logdet = VICRegLogDet(**cfg.loss.get("vicreg_logdet", {})),
+        logdet = LogDet(**cfg.loss.get("logdet", {})),
         forward=partial(lejepa_forward, cfg=cfg),
         optim=optimizers,
     )

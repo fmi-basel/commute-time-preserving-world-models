@@ -76,22 +76,24 @@ class VICReg(torch.nn.Module):
         return loss, {"sim": sim.detach(), "std": std.detach(), "cov": cov.detach()}
 
 
-class VICRegLogDet(torch.nn.Module):
+class LogDet(torch.nn.Module):
 
-    def __init__(self, sim_w=1.0, ent_w=2.0, eps=1e-6):
+    def __init__(self, sim_w=1.0, ent_w=2.0, eps=1e-6, chunk=0):
         super().__init__()
         self.sim_w, self.ent_w, self.eps = sim_w, ent_w, eps
+        self.chunk = int(chunk)   # > 0: log-det averaged over groups of `chunk` windows
 
     @staticmethod
     def _entropy_per_dim(z, eps):
-        N, D = z.shape
+        """z: (N, D), or (K, N, D) for K estimates (averaged)."""
+        N, D = z.shape[-2:]
         with torch.autocast(device_type=z.device.type, enabled=False):
             z = z.float()
-            zc = z - z.mean(0)
-            cov = (zc.T @ zc) / max(N - 1, 1)
+            zc = z - z.mean(-2, keepdim=True)
+            cov = (zc.transpose(-1, -2) @ zc) / max(N - 1, 1)
             cov = cov + eps * torch.eye(D, device=z.device, dtype=z.dtype)
             _sign, logdet = torch.slogdet(cov)
-            ent = 0.5 * logdet + 0.5 * D * (1.0 + math.log(2.0 * math.pi))
+            ent = 0.5 * logdet.mean() + 0.5 * D * (1.0 + math.log(2.0 * math.pi))
         return ent / D
 
     def forward(self, pred, target, ctx, return_parts=False):
@@ -99,12 +101,18 @@ class VICRegLogDet(torch.nn.Module):
         """
         z_a = pred.reshape(-1, pred.shape[-1])
         z_b = target.reshape(-1, target.shape[-1])
-        z_r = torch.cat([ctx.reshape(-1, ctx.shape[-1]), z_b], dim=0) 
+        z_r = torch.cat([ctx.reshape(-1, ctx.shape[-1]), z_b], dim=0)
         D = z_b.shape[-1]
-        N = z_r.shape[0]
+        if self.chunk and target.dim() == 3 and self.chunk < target.shape[0]:
+            # whole windows (ctx + target frames) per group
+            B, c = target.shape[0], self.chunk
+            if B % c:
+                raise ValueError(f"LogDet chunk={c} must divide the batch size {B}.")
+            z_r = torch.cat([ctx, target], dim=1).reshape(B // c, -1, D)
+        N = z_r.shape[-2]
         if N <= D:
             raise ValueError(
-                f"VICRegLogDet needs N > D: got N={N} (2 * batch * history_size), "
+                f"LogDet needs N > D: got N={N} (2 * batch * history_size), "
                 f"D={D}. The sample covariance is singular")
 
         sim = F.mse_loss(z_a, z_b)
