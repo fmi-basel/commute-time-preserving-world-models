@@ -25,7 +25,7 @@ trainer:
   gradient_clip_val: 1.0
 
 loader:
-  batch_size: 32
+  batch_size: 128
   num_workers: ${num_workers}
   persistent_workers: True
   prefetch_factor: 3
@@ -34,13 +34,13 @@ loader:
 optimizer:
   type: AdamW
   lr: 5e-5
-  weight_decay: 0 
+  weight_decay: 1e-3
   predictor_lr_mult: 1.0   
 
 num_preds: 1
 
 loss:
-  type: vicreg_logdet        # "sigreg" | "vicreg" | "vicreg_logdet"
+  type: logdet        # "sigreg" | "vicreg" | "logdet"
   beta: 0.1
   sigreg:
     weight: 0.09
@@ -48,10 +48,11 @@ loss:
       knots: 17
       num_proj: 1024
 
-  vicreg_logdet:
+  logdet:
     sim_w: 1.0
     ent_w: 1
     eps: 1e-6
+    chunk: 32          # log-det averaged over groups of this many windows (must divide batch_size)
 
   vicreg:              
     sim_w: 25.0
